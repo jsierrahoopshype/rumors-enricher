@@ -352,6 +352,43 @@
     padding: 10px 0;
   }
 
+  /* Copyable output blocks */
+  .output-block {
+    background: var(--card-bg);
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+    display: none;
+  }
+
+  .output-block h2 {
+    font-size: 1rem;
+    color: var(--orange);
+    margin-bottom: 12px;
+    border-bottom: 1px solid #333;
+    padding-bottom: 8px;
+  }
+
+  .output-block textarea {
+    width: 100%;
+    min-height: 120px;
+    padding: 12px;
+    border: 1px solid #444;
+    border-radius: 6px;
+    background: var(--darker-bg);
+    color: var(--light-gray);
+    font-family: monospace;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    resize: vertical;
+    margin-bottom: 10px;
+  }
+
+  .output-block textarea:focus {
+    outline: none;
+    border-color: var(--orange);
+  }
+
   /* Bookmarklet */
   .bookmarklet-section {
     background: var(--card-bg);
@@ -494,6 +531,20 @@
   <div class="preview-section" id="previewSection">
     <h2>HTML Preview (what gets pasted into Presto)</h2>
     <div class="html-preview" id="htmlPreview"></div>
+  </div>
+
+  <!-- Structured Data -->
+  <div class="output-block" id="structuredDataBlock">
+    <h2>Structured Data (paste into Presto Structured Data field)</h2>
+    <textarea id="structuredDataOutput" readonly></textarea>
+    <button class="btn btn-copy btn-small" onclick="copyStructuredData()">Copy</button>
+  </div>
+
+  <!-- Story Highlights -->
+  <div class="output-block" id="storyHighlightsBlock">
+    <h2>Story Highlights (paste into Presto Story Highlights field)</h2>
+    <textarea id="storyHighlightsOutput" readonly></textarea>
+    <button class="btn btn-copy btn-small" onclick="copyStoryHighlights()">Copy</button>
   </div>
 
   <!-- Bookmarklet -->
@@ -667,6 +718,8 @@
     document.getElementById('resultsSection').style.display = 'none';
     document.getElementById('actionBar').style.display = 'none';
     document.getElementById('previewSection').style.display = 'none';
+    document.getElementById('structuredDataBlock').style.display = 'none';
+    document.getElementById('storyHighlightsBlock').style.display = 'none';
     document.getElementById('titleSection').style.display = 'none';
 
     // Support comma-separated player names
@@ -1018,6 +1071,8 @@
     const html = buildOutputHTML();
     document.getElementById('htmlPreview').innerHTML = html;
     document.getElementById('previewSection').style.display = 'block';
+    renderStructuredData();
+    renderStoryHighlights();
   }
 
   // ─── Copy actions ───
@@ -1185,6 +1240,95 @@
     t.textContent = msg;
     t.classList.add('show');
     setTimeout(() => t.classList.remove('show'), 2000);
+  }
+
+  // ─── Structured Data ───
+  function generateStructuredData() {
+    const name = state.playerName.split(',').map(p => p.trim()).filter(Boolean).join(' & ');
+    const headline = state.headline || name + ' trade rumors';
+    const answer = headline.endsWith('.') ? headline : headline + '.';
+
+    const schema = {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [{
+        "@type": "Question",
+        "name": "Will " + name + " be traded?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": answer
+        }
+      }]
+    };
+
+    return JSON.stringify(schema, null, 2);
+  }
+
+  function renderStructuredData() {
+    const output = generateStructuredData();
+    document.getElementById('structuredDataOutput').value = output;
+    document.getElementById('structuredDataBlock').style.display = 'block';
+  }
+
+  async function copyStructuredData() {
+    const text = document.getElementById('structuredDataOutput').value;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Structured data copied!');
+    } catch {
+      fallbackCopy(text);
+      showToast('Structured data copied!');
+    }
+  }
+
+  // ─── Story Highlights ───
+  function generateStoryHighlights() {
+    const rumors = state.rumors;
+    if (rumors.length === 0) return '';
+
+    const bullets = [];
+    let totalLen = 0;
+
+    for (let i = 0; i < rumors.length && bullets.length < 5; i++) {
+      const raw = (rumors[i].text || rumors[i].headline || '').trim();
+      if (!raw) continue;
+
+      // Take the first sentence or truncate to keep it concise
+      let sentence = raw.split(/(?<=[.!?])\s/)[0];
+      if (sentence.length > 80) sentence = sentence.substring(0, 77) + '...';
+      if (!sentence.endsWith('.') && !sentence.endsWith('!') && !sentence.endsWith('?') && !sentence.endsWith('...')) {
+        sentence += '.';
+      }
+
+      if (totalLen + sentence.length > 200) break;
+      bullets.push('• ' + sentence);
+      totalLen += sentence.length;
+    }
+
+    return bullets.join('\n');
+  }
+
+  function renderStoryHighlights() {
+    const output = generateStoryHighlights();
+    const textarea = document.getElementById('storyHighlightsOutput');
+    const block = document.getElementById('storyHighlightsBlock');
+    if (output) {
+      textarea.value = output;
+      block.style.display = 'block';
+    } else {
+      block.style.display = 'none';
+    }
+  }
+
+  async function copyStoryHighlights() {
+    const text = document.getElementById('storyHighlightsOutput').value;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Story highlights copied!');
+    } catch {
+      fallbackCopy(text);
+      showToast('Story highlights copied!');
+    }
   }
 
   // ─── Bookmarklet ───
