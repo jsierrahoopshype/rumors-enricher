@@ -2,6 +2,8 @@
 
 Polls hoopshype.com/rumors/ every minute, detects new rumor posts with proper headlines, and sends Slack notifications with pre-loaded Enricher links.
 
+> **Don't publish this folder over the live worker yet.** Checked in Cloudflare on December 30, 2026: the live worker has a storage binding, `RUMORS_KV` (namespace `HOOPSHYPE_RUMORS`), that isn't in `wrangler.toml` or the code here. The live code may therefore differ from this repo, and `wrangler deploy` would replace the live code and bindings. Compare the live code with `src/index.js` first, and bring over anything missing.
+
 ## Setup
 
 ### 1. Install Wrangler
@@ -28,6 +30,8 @@ wrangler secret put SLACK_WEBHOOK_URL
 Paste your Slack incoming webhook URL when prompted.
 
 ### 4. Deploy
+
+Read the warning at the top first.
 
 ```bash
 cd worker
