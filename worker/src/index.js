@@ -1,7 +1,7 @@
 /**
  * HoopsHype Rumors Monitor — Cloudflare Worker
  *
- * Polls hoopshype.com/rumors/ every 3 minutes (via cron trigger),
+ * Polls hoopshype.com/rumors/ every minute (via cron trigger),
  * detects new rumor posts with proper headlines, and sends a
  * Slack notification with a pre-loaded Enricher link.
  */
@@ -95,15 +95,9 @@ export default {
     ctx.waitUntil(checkForNewRumors(env));
   },
 
-  // Manual trigger via HTTP for testing
-  async fetch(request, env) {
-    if (new URL(request.url).pathname === '/test') {
-      const results = await checkForNewRumors(env);
-      return new Response(JSON.stringify(results, null, 2), {
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-    return new Response('HoopsHype Rumors Monitor is running. Use /test to trigger manually.', {
+  // Web requests never run the check; only the schedule does
+  async fetch() {
+    return new Response('HoopsHype Rumors Monitor is running.', {
       status: 200,
     });
   },

@@ -1,6 +1,6 @@
 # HoopsHype Rumors Monitor — Cloudflare Worker
 
-Polls hoopshype.com/rumors/ every 3 minutes, detects new rumor posts with proper headlines, and sends Slack notifications with pre-loaded Enricher links.
+Polls hoopshype.com/rumors/ every minute, detects new rumor posts with proper headlines, and sends Slack notifications with pre-loaded Enricher links.
 
 ## Setup
 
@@ -34,17 +34,11 @@ cd worker
 wrangler deploy
 ```
 
-### 5. Test Manually
-
-```bash
-curl https://hoopshype-rumors-monitor.<your-subdomain>.workers.dev/test
-```
-
-This triggers one check and returns JSON with results.
+The worker has no public web address (`workers_dev` and `preview_urls` are off in `wrangler.toml`). It only runs on its schedule.
 
 ## How It Works
 
-1. Cron trigger fires every 3 minutes
+1. Cron trigger fires every minute
 2. Fetches the HoopsHype rumors page
 3. Parses HTML to find rumor articles with `<h2>` headlines and `/story/sports/nba/` URLs
 4. Checks each rumor's asset ID against KV storage
