@@ -258,6 +258,9 @@
     line-height: 1.5;
   }
 
+  /* long links wrap instead of widening the page on phones */
+  .bsky-text, .html-preview { overflow-wrap: anywhere; }
+
   .bsky-text a {
     color: var(--orange);
     text-decoration: none;
@@ -635,7 +638,8 @@
   };
 
   const RUMORS_API = 'https://hoopshype-rumors-api.thejorgesierra.workers.dev/api/rumors';
-  const BLUESKY_API = 'https://cdechoch-nba-buzz.hf.space/api/mentions/';
+  // Bluesky posts by NBA reporters, one file per player, updated every ~15 min (nba-content-stream)
+  const BLUESKY_DATA = 'https://jsierrahoopshype.github.io/nba-content-stream/data/index/';
 
   // ─── Init from URL params ───
   (function init() {
@@ -851,20 +855,50 @@
   }
 
   // ─── Fetch Bluesky mentions ───
+  // "Luka Dončić" → "luka doncic", "P.J. Washington" → "pj washington"
+  function playerKey(name) {
+    return (name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[.'\u2019]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+
+  async function fetchBlueskyJson(path) {
+    // no-cache: always ask whether there is a newer file, so Refresh gets the latest posts
+    const resp = await fetch(BLUESKY_DATA + path, { cache: 'no-cache' });
+    if (!resp.ok) throw new Error('Bluesky data returned ' + resp.status);
+    return resp.json();
+  }
+
+  // Player name → file name. Falls back to the name without Jr./III when only one player matches.
+  async function findPlayerSlug(playerName) {
+    const players = (await fetchBlueskyJson('manifest.json')).players || [];
+    const key = playerKey(playerName);
+    const exact = players.find(p => playerKey(p.name) === key);
+    if (exact) return exact.slug;
+    const noSuffix = k => k.replace(/ (jr|sr|ii|iii|iv)$/, '');
+    const loose = players.filter(p => noSuffix(playerKey(p.name)) === noSuffix(key));
+    return loose.length === 1 ? loose[0].slug : null;
+  }
+
   async function fetchBlueskyMentions(playerName) {
-    const url = BLUESKY_API + encodeURIComponent(playerName) + '?limit=10';
-    const resp = await fetch(url);
-    if (!resp.ok) throw new Error('NBA Buzz API returned ' + resp.status);
-    const data = await resp.json();
+    const slug = await findPlayerSlug(playerName);
+    if (!slug) return []; // no posts about this player in the last 30 days
+    const data = await fetchBlueskyJson('players/' + encodeURIComponent(slug) + '.json');
 
-    // Filter to last 7 days
+    // Bluesky posts only, from the last 7 days
     const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-    const recent = (Array.isArray(data) ? data : []).filter(entry => {
-      const created = new Date(entry.created_at || 0).getTime();
-      return created >= sevenDaysAgo;
-    });
-
-    return recent.slice(0, 10);
+    return (data.items || [])
+      .filter(item => item.source === 'bluesky' &&
+        /^https:\/\/bsky\.app\/profile\//.test(item.url || '') &&
+        new Date(item.published_at || 0).getTime() >= sevenDaysAgo)
+      .sort((a, b) => new Date(b.published_at).getTime() - new Date(a.published_at).getTime())
+      .slice(0, 10)
+      .map(item => ({
+        text: item.body_excerpt || item.title || '',
+        author_name: item.author || '',
+        author_handle: item.url.split('/')[4],
+        created_at: item.published_at,
+        web_url: item.url
+      }));
   }
 
   // ─── Render results ───
